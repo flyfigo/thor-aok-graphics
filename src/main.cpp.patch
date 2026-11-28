@@ -1,0 +1,72 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index e1c16eb..5c23d17 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,4 +1,5 @@
+ #include <iostream>
++#include "thor/GraphicsState.h"  // P0-1/P0-2: graphics.cfg + runtime fps cap
+ #include <algorithm>
+ #include <chrono>
+ #include <memory>
+@@ -863,15 +864,17 @@ bool ScriptedClick(SDL_Event& down, SDL_Event& up) {
+ bool ScriptDone() { return g_script.next >= g_script.clicks.size(); }
+ 
+ // Ceiling on how often a frame is drawn. The simulation runs a fixed step,
+-// so faster frames gain nothing.
+-constexpr int kFpsCap = 120;
+-constexpr Micros kMinFrame{1000000 / kFpsCap};
+-
++// so faster frames gain nothing. P0-1: the cap is no longer a constant --
++// Thor::FpsCap() comes from graphics.cfg at startup and from the launcher
++// (ThorBridge.setFpsCap) at runtime. 0 = unlimited, still capped at 120
++// inside Thor::SetFpsCap.
+ void HoldFrame(std::chrono::high_resolution_clock::time_point started) {
+-    // Sleeps out the rest of the frame.
++    const int cap = Thor::FpsCap();
++    if (cap <= 0) return; // unlimited: rely on vsync alone
++    const Micros min_frame{1000000 / cap};
+     const auto spent = std::chrono::duration_cast<Micros>(
+         std::chrono::high_resolution_clock::now() - started);
+-    if (spent < kMinFrame) std::this_thread::sleep_for(kMinFrame - spent);
++    if (spent < min_frame) std::this_thread::sleep_for(min_frame - spent);
+ }
+ 
+ // The menus, at 800x600, until they ask for something.
+@@ -1855,13 +1858,35 @@ int main(int argc, char* argv[]) {
+ 
+     Launch launch;
+     launch.window.title = "OpenAoK";
++    // P0-1: launcher graphics settings. On Android the SDL main gets no
++    // argv, so the launcher writes graphics.cfg next to the game data and
++    // main() reads it here, before Window::Init. Absent / bad values keep
++    // the defaults below. Frame size and vsync only take effect here
++    // (renderer creation); fps cap / FPS panel are live via GraphicsState.
++    {
++        bool vsync = true;
++        std::string dir = ".";
++#ifdef __ANDROID__
++        if (const char* storage = SDL_AndroidGetInternalStoragePath()) {
++            dir = std::string(storage) + "/game";
++        }
++#endif
++        Thor::FrameSize frame = Thor::LoadGraphicsConfig(dir, vsync);
++        if (frame.w > 0) {
++            Core::Profile::Current().screen_width = frame.w;
++            Core::Profile::Current().screen_height = frame.h;
++        }
++        launch.window.vsync = vsync;
++        launch.show_fps = Thor::ShowFps();
++        launch.perf = Thor::ShowPerf();
++    }
+     // The game's screen size: one of the three, from the profile
+     // unless the command line says otherwise. Windowed, the window is this
+     // size; fullscreen, this frame is scaled to the desktop.
+     launch.window.game_width = Core::Profile::Current().screen_width;
+     launch.window.game_height = Core::Profile::Current().screen_height;
+-    // Presentation defaults: fullscreen, vsync, and never faster than kFpsCap.
+-    launch.window.vsync = true;
++    // Presentation defaults: fullscreen, and never faster than the cap.
++    // (vsync may already have been overridden by graphics.cfg above.)
+     launch.window.fullscreen = true;
+     ParseFlags(argc, argv, launch);
+     g_script.clicks = launch.clicks;

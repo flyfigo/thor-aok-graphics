@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="graphics_settings">Graphics settings</string>
+    <string name="graphics_preset">Quality preset</string>
+    <string name="graphics_fps_cap">Frame rate cap</string>
+    <string name="graphics_vsync">Vertical sync (applies on next launch)</string>
+    <string name="graphics_show_fps">FPS panel</string>
+    <string name="graphics_show_perf">Performance log (logcat --perf)</string>
+    <string name="graphics_drs_note">Adaptive resolution (DRS): not implemented in v1.</string>
+</resources>
