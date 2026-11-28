@@ -1,0 +1,366 @@
+package org.openaok.game;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.CRC32;
+
+/**
+ * The launcher. The engine reads the game's data from files beside its build
+ * directory, and the APK holds none of it: the player makes a folder of it on
+ * a computer from their own CD (android/package.py) and copies it to the
+ * phone. On first start this asks for that folder and copies it into the app's
+ * own storage, checking every file against the folder's manifest.txt (its
+ * CRC-32, size and path), then starts the game. Data of another version than
+ * this build plays from (BuildConfig.DATA_VERSION, the folder's version.txt)
+ * is asked for again.
+ */
+public class CopyActivity extends Activity {
+    private static final int kChooseFolder = 1;
+    // The name android/package.py gives the folder, looked for inside the one
+    // chosen if that is not it.
+    private static final String kFolderName = "OpenAoK-data";
+
+    private LinearLayout layout;
+    private TextView status;
+    private ProgressBar bar;
+    private Button choose;
+    private Button play;
+    // P0-3 (v2): Continue / New Game / Load Game, replacing the single Play
+    // button as the launcher's entries. `play` is kept as the fallback used
+    // after a fresh install, before the three entries are shown.
+    private Button continueBtn;
+    private Button newBtn;
+    private Button loadBtn;
+    private Button graphicsBtn;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        final int installed = installedVersion();
+        build();
+        if (installed == BuildConfig.DATA_VERSION) {
+            // P0-3: the start screen is now Continue / New Game / Load Game,
+            // or choose a new data folder. Continue is bright only when a
+            // save exists (LaunchMode.latestSave); otherwise it is greyed.
+            show(getString(R.string.launch_ready), true);
+        } else if (installed > 0) {
+            show(getString(R.string.launch_newer), true);
+        } else {
+            show(getString(R.string.launch_need), false);
+        }
+    }
+
+    private File game() {
+        return new File(getFilesDir(), "game");
+    }
+
+    private File marker() {
+        return new File(game(), ".installed");
+    }
+
+    // The version of the data copied in, or 0 when there is none.
+    private int installedVersion() {
+        try {
+            return Integer.parseInt(new String(Files.readAllBytes(marker().toPath()), StandardCharsets.UTF_8).trim());
+        } catch (IOException | NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private void build() {
+        layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        // 帝国时代2游戏画面作为启动背景（替代纯黑屏）
+        layout.setBackgroundResource(R.drawable.launcher_bg);
+        layout.setPadding(96, 0, 96, 0);
+        status = new TextView(this);
+        status.setTextColor(Color.rgb(245, 220, 150));
+        status.setTextSize(18);
+        status.setGravity(Gravity.CENTER);
+        // 文字投影，保证在游戏画面背景上可读
+        status.setShadowLayer(6, 2, 2, Color.BLACK);
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        bar.setVisibility(View.GONE);
+        choose = new Button(this);
+        choose.setText(getString(R.string.choose_folder));
+        choose.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            startActivityForResult(pick, kChooseFolder);
+        });
+        play = new Button(this);
+        play.setText(getString(R.string.play_anyway));
+        play.setOnClickListener(v -> play());
+        continueBtn = new Button(this);
+        continueBtn.setText("继续游戏");
+        continueBtn.setOnClickListener(v -> playMode(LaunchMode.MODE_CONTINUE));
+        newBtn = new Button(this);
+        newBtn.setText("新游戏");
+        newBtn.setOnClickListener(v -> playMode(LaunchMode.MODE_NEW));
+        loadBtn = new Button(this);
+        loadBtn.setText("读取存档");
+        loadBtn.setOnClickListener(v -> playMode(LaunchMode.MODE_LOAD));
+        graphicsBtn = new Button(this);
+        graphicsBtn.setText(getString(R.string.graphics_settings));
+        graphicsBtn.setOnClickListener(v -> startActivity(
+                new Intent(this, GraphicsSettingsActivity.class)));
+        TextView title = new TextView(this);
+        title.setText("OpenAoK");
+        title.setTextColor(Color.rgb(255, 200, 90));
+        title.setTextSize(44);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setShadowLayer(10, 3, 3, Color.BLACK);
+        title.setPadding(0, 0, 0, 32);
+        layout.addView(title);
+        layout.addView(status);
+        layout.addView(bar, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER);
+        buttons.addView(choose);
+        buttons.addView(play);
+        layout.addView(buttons);
+        // P0-3 second row: the three entries, plus graphics settings (v1).
+        LinearLayout entries = new LinearLayout(this);
+        entries.setGravity(Gravity.CENTER);
+        entries.addView(continueBtn);
+        entries.addView(newBtn);
+        entries.addView(loadBtn);
+        layout.addView(entries);
+        LinearLayout more = new LinearLayout(this);
+        more.setGravity(Gravity.CENTER);
+        more.addView(graphicsBtn);
+        layout.addView(more);
+        setContentView(layout);
+        layout.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    // The words, and the buttons beneath them; `playable` offers to play with
+    // the data already copied in. P0-3: when playable, the three entries
+    // replace the single Play button; Continue is bright only with a save.
+    private void show(String text, boolean playable) {
+        status.setText(text);
+        bar.setVisibility(View.GONE);
+        choose.setVisibility(View.VISIBLE);
+        play.setVisibility(View.GONE);
+        continueBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
+        newBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
+        loadBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
+        graphicsBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
+        if (playable) {
+            java.io.File save = LaunchMode.latestSave(this);
+            continueBtn.setEnabled(save != null);
+            continueBtn.setAlpha(save != null ? 1.0f : 0.4f);
+            if (save != null) {
+                String stem = save.getName();
+                int dot = stem.lastIndexOf('.');
+                if (dot > 0) stem = stem.substring(0, dot);
+                continueBtn.setText("继续游戏 · " + stem);
+            } else {
+                continueBtn.setText("继续游戏");
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != kChooseFolder || result != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri tree = data.getData();
+        choose.setVisibility(View.GONE);
+        play.setVisibility(View.GONE);
+        continueBtn.setVisibility(View.GONE);
+        newBtn.setVisibility(View.GONE);
+        loadBtn.setVisibility(View.GONE);
+        graphicsBtn.setVisibility(View.GONE);
+        bar.setVisibility(View.VISIBLE);
+        bar.setProgress(0);
+        status.setText(getString(R.string.reading));
+        new Thread(() -> {
+            try {
+                install(tree);
+                runOnUiThread(this::play);
+            } catch (IOException e) {
+                final boolean playable = installedVersion() > 0;
+                runOnUiThread(() -> show(e.getMessage(), playable));
+            }
+        }).start();
+    }
+
+    // A document in the chosen tree: its id, and whether it is a folder.
+    private static final class Entry {
+        final String id;
+        final boolean folder;
+
+        Entry(String id, boolean folder) {
+            this.id = id;
+            this.folder = folder;
+        }
+    }
+
+    private Map<String, Entry> children(Uri tree, String folder) throws IOException {
+        Map<String, Entry> out = new HashMap<>();
+        Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder);
+        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try (Cursor c = getContentResolver().query(uri, columns, null, null, null)) {
+            if (c == null) throw new IOException("Could not read the folder.");
+            while (c.moveToNext()) {
+                out.put(c.getString(1), new Entry(c.getString(0),
+                    DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2))));
+            }
+        }
+        return out;
+    }
+
+    // Every file under `folder`, by its path from it.
+    private void walk(Uri tree, String folder, String prefix, Map<String, String> files) throws IOException {
+        for (Map.Entry<String, Entry> child : children(tree, folder).entrySet()) {
+            String path = prefix + child.getKey();
+            if (child.getValue().folder) {
+                walk(tree, child.getValue().id, path + "/", files);
+            } else {
+                files.put(path, child.getValue().id);
+            }
+        }
+    }
+
+    private InputStream open(Uri tree, String id) throws IOException {
+        InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id));
+        if (in == null) throw new IOException("Could not open a file in the folder.");
+        return in;
+    }
+
+    private List<String> lines(Uri tree, String id) throws IOException {
+        List<String> out = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(open(tree, id), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) out.add(line);
+        }
+        return out;
+    }
+
+    private void install(Uri tree) throws IOException {
+        // The folder chosen, or the one package.py made inside it.
+        String root = DocumentsContract.getTreeDocumentId(tree);
+        Map<String, Entry> top = children(tree, root);
+        if (!top.containsKey("manifest.txt") && top.containsKey(kFolderName) && top.get(kFolderName).folder) {
+            root = top.get(kFolderName).id;
+        }
+        Map<String, String> files = new HashMap<>();
+        walk(tree, root, "", files);
+        if (!files.containsKey("manifest.txt") || !files.containsKey("version.txt")) {
+            throw new IOException("That folder is not the game's data: choose the " + kFolderName
+                + " folder made by android/package.py.");
+        }
+        int version;
+        try {
+            version = Integer.parseInt(lines(tree, files.get("version.txt")).get(0).trim());
+        } catch (RuntimeException e) {
+            version = 0;
+        }
+        if (version != BuildConfig.DATA_VERSION) {
+            throw new IOException("That folder holds game data of version " + version + "; this OpenAoK "
+                + "plays from version " + BuildConfig.DATA_VERSION + ". Make it again with this "
+                + "release's source code.");
+        }
+
+        // CRC-32, size, path.
+        List<String[]> wanted = new ArrayList<>();
+        long total = 0;
+        for (String line : lines(tree, files.get("manifest.txt"))) {
+            String[] parts = line.split(" ", 3);
+            if (parts.length != 3) continue;
+            wanted.add(parts);
+            total += Long.parseLong(parts[1]);
+        }
+
+        File game = game();
+        marker().delete();
+        new File(game, "build").mkdirs();
+        byte[] buffer = new byte[1 << 20];
+        long done = 0;
+        int shown = -1;
+        for (String[] item : wanted) {
+            String id = files.get(item[2]);
+            if (id == null) throw new IOException("The folder is missing " + item[2] + ": copy it to the phone again.");
+            File out = new File(game, item[2]);
+            File parent = out.getParentFile();
+            if (parent != null) parent.mkdirs();
+            CRC32 crc = new CRC32();
+            long size = 0;
+            try (InputStream in = open(tree, id); OutputStream os = new FileOutputStream(out)) {
+                int n;
+                while ((n = in.read(buffer)) > 0) {
+                    os.write(buffer, 0, n);
+                    crc.update(buffer, 0, n);
+                    size += n;
+                    done += n;
+                    final int permille = total > 0 ? (int) (done * 1000 / total) : 1000;
+                    if (permille != shown) {
+                        shown = permille;
+                        final long mb = done >> 20, all = total >> 20;
+                        runOnUiThread(() -> {
+                            bar.setProgress(permille);
+                            status.setText(getString(R.string.copying, mb, all));
+                        });
+                    }
+                }
+            }
+            if (size != Long.parseLong(item[1]) || crc.getValue() != Long.parseLong(item[0], 16)) {
+                throw new IOException(item[2] + " in the folder is damaged: copy the folder to the phone again.");
+            }
+        }
+        try (FileWriter w = new FileWriter(marker())) {
+            w.write(Integer.toString(BuildConfig.DATA_VERSION));
+        }
+    }
+
+    // P0-3: write the entry mode for native main() (launch.cfg), carry the
+    // graphics settings with it, then start the game.
+    private void playMode(String mode) {
+        LaunchMode.writeMode(this, mode);
+        GraphicsSettings.writeConfigFile(this);
+        Intent intent = new Intent(this, GameActivity.class);
+        GraphicsSettings.putExtras(this, intent);
+        intent.putExtra("thor_launch_mode", mode);
+        startActivity(intent);
+        finish();
+    }
+
+    private void play() {
+        playMode(LaunchMode.MODE_NEW);
+    }
+}

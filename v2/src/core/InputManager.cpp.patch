@@ -1,0 +1,39 @@
+diff --git a/src/core/InputManager.cpp b/src/core/InputManager.cpp
+index 6cb4451..9ffdbf2 100644
+--- a/src/core/InputManager.cpp
++++ b/src/core/InputManager.cpp
+@@ -1051,7 +1051,12 @@ void InputManager::Update(Rendering::Renderer& renderer, float dt_seconds, int w
+         if (const HAL::Window* window = HAL::MainWindow()) {
+             window->ToGame(static_cast<int>(pinch_x), static_cast<int>(pinch_y), gx, gy);
+         }
+-        renderer.ZoomBy(pinch, static_cast<float>(gx), static_cast<float>(gy), true);
++        // P1 ui_blocks (AoA): a pinch whose centre is over the interface
++        // does not zoom the map -- the fingers are on a panel, not the map.
++        // The delta is still consumed above, so it does not pile up.
++        if (!Rendering::UIRenderer::OverInterface(win_w, win_h, gx, gy)) {
++            renderer.ZoomBy(pinch, static_cast<float>(gx), static_cast<float>(gy), true);
++        }
+     }
+     if (const float lean = HAL::Pad::Zoom(); lean != 0.0f) {
+         renderer.ZoomBy(std::pow(kStickZoomPerSecond, lean * dt_seconds), win_w / 2.0f, win_h / 2.0f, true);
+@@ -1070,10 +1075,16 @@ void InputManager::Update(Rendering::Renderer& renderer, float dt_seconds, int w
+     // not: it is laid by a drag.
+     float drag_x = 0.0f, drag_y = 0.0f;
+     HAL::Touch::TakePan(drag_x, drag_y);
+-    cx -= drag_x / renderer.target_camera_zoom;
+-    cy -= drag_y / renderer.target_camera_zoom;
+-    renderer.camera_x -= drag_x / renderer.camera_zoom;
+-    renderer.camera_y -= drag_y / renderer.camera_zoom;
++    // P1 ui_blocks (AoA): a two-finger drag that starts over the interface
++    // does not pan the map. The pointer follows the fingers, so the current
++    // mouse position is the gesture's point (in frame pixels, as
++    // OverInterface takes them). The delta is still consumed above.
++    if (!Rendering::UIRenderer::OverInterface(win_w, win_h, current_mouse_x, current_mouse_y)) {
++        cx -= drag_x / renderer.target_camera_zoom;
++        cy -= drag_y / renderer.target_camera_zoom;
++        renderer.camera_x -= drag_x / renderer.camera_zoom;
++        renderer.camera_y -= drag_y / renderer.camera_zoom;
++    }
+     HAL::Touch::SetAiming((placing_building && !ECS::Walls::IsWall(building_to_place)) ||
+                           pending_order != PendingOrder::None);
+ 

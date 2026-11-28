@@ -1,0 +1,133 @@
+diff --git a/android/app/src/main/java/org/openaok/game/CopyActivity.java b/android/app/src/main/java/org/openaok/game/CopyActivity.java
+index 570108e..c448a84 100644
+--- a/android/app/src/main/java/org/openaok/game/CopyActivity.java
++++ b/android/app/src/main/java/org/openaok/game/CopyActivity.java
+@@ -52,6 +52,13 @@ public class CopyActivity extends Activity {
+     private ProgressBar bar;
+     private Button choose;
+     private Button play;
++    // P0-3 (v2): Continue / New Game / Load Game, replacing the single Play
++    // button as the launcher's entries. `play` is kept as the fallback used
++    // after a fresh install, before the three entries are shown.
++    private Button continueBtn;
++    private Button newBtn;
++    private Button loadBtn;
++    private Button graphicsBtn;
+ 
+     @Override
+     protected void onCreate(Bundle saved) {
+@@ -60,8 +67,9 @@ public class CopyActivity extends Activity {
+         final int installed = installedVersion();
+         build();
+         if (installed == BuildConfig.DATA_VERSION) {
+-            // Thor AoK's start screen: play, or choose a new data folder.
+-            play.setText(getString(R.string.play));
++            // P0-3: the start screen is now Continue / New Game / Load Game,
++            // or choose a new data folder. Continue is bright only when a
++            // save exists (LaunchMode.latestSave); otherwise it is greyed.
+             show(getString(R.string.launch_ready), true);
+         } else if (installed > 0) {
+             show(getString(R.string.launch_newer), true);
+@@ -112,6 +120,19 @@ public class CopyActivity extends Activity {
+         play = new Button(this);
+         play.setText(getString(R.string.play_anyway));
+         play.setOnClickListener(v -> play());
++        continueBtn = new Button(this);
++        continueBtn.setText("继续游戏");
++        continueBtn.setOnClickListener(v -> playMode(LaunchMode.MODE_CONTINUE));
++        newBtn = new Button(this);
++        newBtn.setText("新游戏");
++        newBtn.setOnClickListener(v -> playMode(LaunchMode.MODE_NEW));
++        loadBtn = new Button(this);
++        loadBtn.setText("读取存档");
++        loadBtn.setOnClickListener(v -> playMode(LaunchMode.MODE_LOAD));
++        graphicsBtn = new Button(this);
++        graphicsBtn.setText(getString(R.string.graphics_settings));
++        graphicsBtn.setOnClickListener(v -> startActivity(
++                new Intent(this, GraphicsSettingsActivity.class)));
+         TextView title = new TextView(this);
+         title.setText("OpenAoK");
+         title.setTextColor(Color.rgb(255, 200, 90));
+@@ -129,18 +150,47 @@ public class CopyActivity extends Activity {
+         buttons.addView(choose);
+         buttons.addView(play);
+         layout.addView(buttons);
++        // P0-3 second row: the three entries, plus graphics settings (v1).
++        LinearLayout entries = new LinearLayout(this);
++        entries.setGravity(Gravity.CENTER);
++        entries.addView(continueBtn);
++        entries.addView(newBtn);
++        entries.addView(loadBtn);
++        layout.addView(entries);
++        LinearLayout more = new LinearLayout(this);
++        more.setGravity(Gravity.CENTER);
++        more.addView(graphicsBtn);
++        layout.addView(more);
+         setContentView(layout);
+         layout.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+     }
+ 
+     // The words, and the buttons beneath them; `playable` offers to play with
+-    // the data already copied in.
++    // the data already copied in. P0-3: when playable, the three entries
++    // replace the single Play button; Continue is bright only with a save.
+     private void show(String text, boolean playable) {
+         status.setText(text);
+         bar.setVisibility(View.GONE);
+         choose.setVisibility(View.VISIBLE);
+-        play.setVisibility(playable ? View.VISIBLE : View.GONE);
++        play.setVisibility(View.GONE);
++        continueBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
++        newBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
++        loadBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
++        graphicsBtn.setVisibility(playable ? View.VISIBLE : View.GONE);
++        if (playable) {
++            java.io.File save = LaunchMode.latestSave(this);
++            continueBtn.setEnabled(save != null);
++            continueBtn.setAlpha(save != null ? 1.0f : 0.4f);
++            if (save != null) {
++                String stem = save.getName();
++                int dot = stem.lastIndexOf('.');
++                if (dot > 0) stem = stem.substring(0, dot);
++                continueBtn.setText("继续游戏 · " + stem);
++            } else {
++                continueBtn.setText("继续游戏");
++            }
++        }
+     }
+ 
+     @Override
+@@ -150,6 +200,10 @@ public class CopyActivity extends Activity {
+         final Uri tree = data.getData();
+         choose.setVisibility(View.GONE);
+         play.setVisibility(View.GONE);
++        continueBtn.setVisibility(View.GONE);
++        newBtn.setVisibility(View.GONE);
++        loadBtn.setVisibility(View.GONE);
++        graphicsBtn.setVisibility(View.GONE);
+         bar.setVisibility(View.VISIBLE);
+         bar.setProgress(0);
+         status.setText(getString(R.string.reading));
+@@ -294,8 +348,19 @@ public class CopyActivity extends Activity {
+         }
+     }
+ 
+-    private void play() {
+-        startActivity(new Intent(this, GameActivity.class));
++    // P0-3: write the entry mode for native main() (launch.cfg), carry the
++    // graphics settings with it, then start the game.
++    private void playMode(String mode) {
++        LaunchMode.writeMode(this, mode);
++        GraphicsSettings.writeConfigFile(this);
++        Intent intent = new Intent(this, GameActivity.class);
++        GraphicsSettings.putExtras(this, intent);
++        intent.putExtra("thor_launch_mode", mode);
++        startActivity(intent);
+         finish();
+     }
++
++    private void play() {
++        playMode(LaunchMode.MODE_NEW);
++    }
+ }

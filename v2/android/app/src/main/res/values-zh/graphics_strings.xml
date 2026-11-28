@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="graphics_settings">画质设置</string>
+    <string name="graphics_preset">画质预设</string>
+    <string name="graphics_fps_cap">帧率上限</string>
+    <string name="graphics_vsync">垂直同步（下次启动生效）</string>
+    <string name="graphics_show_fps">FPS 面板</string>
+    <string name="graphics_show_perf">性能日志（logcat --perf）</string>
+    <string name="graphics_drs_note">自适应分辨率（DRS）：v1 未实现。</string>
+</resources>

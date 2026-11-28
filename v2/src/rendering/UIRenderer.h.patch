@@ -1,0 +1,15 @@
+diff --git a/src/rendering/UIRenderer.h b/src/rendering/UIRenderer.h
+index c770aff..8ed4323 100644
+--- a/src/rendering/UIRenderer.h
++++ b/src/rendering/UIRenderer.h
+@@ -61,6 +61,10 @@ public:
+     // to what is under it.
+     static void DrawCursor(ECS::Simulation& sim, Renderer& renderer, SDL_Renderer* sdl_r);
+     static void DrawFPS(SDL_Renderer* sdl_r, int fps, int win_w);
++    // P0-2 panel: fps + ms + worst ms + render scale %, top-left, colours
++    // >=50 green, >=30 yellow, else red. Old signature kept for --fps.
++    static void DrawFPS(SDL_Renderer* sdl_r, int fps, int frame_ms, int worst_ms,
++                        int win_w, int win_h, int render_scale_pct);
+     // The rollover help in the lower-left corner of the view: what the button
+     // under the cursor does, or what a right-click would do in the world.
+     static void DrawHelpText(ECS::Simulation& sim, SDL_Renderer* sdl_r, int win_w, int win_h);

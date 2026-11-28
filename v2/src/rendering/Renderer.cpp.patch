@@ -1,0 +1,28 @@
+diff --git a/src/rendering/Renderer.cpp b/src/rendering/Renderer.cpp
+index 3ac88f5..e1accab 100644
+--- a/src/rendering/Renderer.cpp
++++ b/src/rendering/Renderer.cpp
+@@ -1,4 +1,5 @@
+ #include "thor/Thor.h"
++#include "thor/GraphicsState.h"  // P0-2: live show_fps from launcher
+ #include "Renderer.h"
+ #include "Text.h"
+ #include "FogRenderer.h"
+@@ -185,7 +186,16 @@ void Renderer::Render(ECS::Simulation& sim, HAL::Window& window, float alpha) {
+                            SDL_Color{255, 255, 255, 255}, SDL_Color{0, 0, 0, 255});
+     }
+ 
+-    if (show_fps) UIRenderer::DrawFPS(sdl_r, current_fps, win_w);
++    // P0-2: show_fps is live from the launcher (ThorBridge.setShowFps ->
++    // GraphicsState), not only from --fps at launch. renderer.show_fps
++    // stays as the initial value; the global wins if either is on.
++    // TODO: track worst frame ms in the 1-second window in main.cpp and pass
++    // it here instead of 0; do not invent a worst value.
++    if (show_fps || Thor::ShowFps()) {
++        const int ms = current_fps > 0 ? 1000 / current_fps : 0;
++        UIRenderer::DrawFPS(sdl_r, current_fps, ms, 0, win_w, win_h,
++                            Thor::RenderScale());
++    }
+     cost.interface = since(mark);
+ }
+ 

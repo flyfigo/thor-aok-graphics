@@ -1,0 +1,18 @@
+diff --git a/src/rendering/Renderer.h b/src/rendering/Renderer.h
+index f8bcce4..c9f7bf7 100644
+--- a/src/rendering/Renderer.h
++++ b/src/rendering/Renderer.h
+@@ -59,8 +59,11 @@ public:
+ 
+     // How far the view may zoom out and in, and the step a wheel notch or a
+     // key press takes. The original has no zoom; it is ours.
+-    static constexpr float kZoomOut = 0.4f;
+-    static constexpr float kZoomIn = 1.25f;
++    // P1 (v2): AoA's camera limits, 0.35-2.5. Was 0.4 out / 1.25 in.
++    // Zooming to 2.5x is the risky end: the view shows a quarter of the
++    // tiles, so culling / the minimap viewport must be checked on device.
++    static constexpr float kZoomOut = 0.35f;
++    static constexpr float kZoomIn = 2.5f;
+     static constexpr float kZoomStep = 1.1f;
+ 
+     // Zooms by `factor` (above 1 in, below out), keeping the frame point

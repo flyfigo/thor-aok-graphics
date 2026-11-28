@@ -1,4 +1,11 @@
-# thor-aok-graphics — Thor AoK 画质设置 + FPS 面板（v1）
+# thor-aok-graphics — Thor AoK 画质设置 + FPS 面板（v1）+ 启动器三入口 / 配置页 / 相机手势（v2）
+
+**v2 在 `v2/` 目录，基准是 `flyfigo/OpenAok-HD` main `cd101a44`（`src/` 和
+thor-aok `d82f238` 一模一样）。v2 的补丁包含了 v1 的全部内容，对干净
+OpenAok-HD 直接打，不用先打 v1。v2 做了：P0-3 启动器继续 / 新游戏 /
+读档、P1 配置页种子 + 15 种地图中文说明、P1 相机缩放 0.35–2.5 倍 /
+14px 点按 / 双击套索 / 点 UI 不移相机。详见 `v2/README.md` 和
+`v2/docs/INSTALL-v2.md`。**
 
 第一个版本：P0-1 画质选项 + P0-2 FPS / 性能面板。按报告
 `../age-of-android-comparison/REPORT.md` 的 P0 来做，**只做启动器层 + 已有引擎开关的接线，不动模拟、AI、Deck、半折**。

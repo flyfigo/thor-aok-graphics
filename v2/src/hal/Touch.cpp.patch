@@ -1,0 +1,83 @@
+diff --git a/src/hal/Touch.cpp b/src/hal/Touch.cpp
+index 94289e0..e91b836 100644
+--- a/src/hal/Touch.cpp
++++ b/src/hal/Touch.cpp
+@@ -19,9 +19,17 @@ namespace HAL::Touch {
+ namespace {
+ 
+ // How long a finger stays put to right-click, and how far it may wander
+-// meanwhile -- of the screen's height -- and still be a tap or a hold.
++// meanwhile and still be a tap or a hold.
++// P1 (v2): AoA's gesture numbers -- TAP_SLOP 14 px, TAP_TIME 350 ms,
++// DOUBLE 300 ms / 90 px. The tap slop is now an absolute 14 px, not 2% of
++// the screen height (which was ~46 px on the X Fold 6 inner screen and
++// ~12 px on an 800x600 frame, so it changed with the device). The hold
++// stays at 300 ms, so a tap is in practice a touch shorter than 300 ms;
++// 350 ms is the double-tap window, not the tap duration.
+ constexpr Uint32 kHoldMs = 300;
+-constexpr float kSlop = 0.02f;
++constexpr float kTapSlopPx = 14.0f;
++constexpr Uint32 kDoubleTapMs = 300;
++constexpr float kDoubleTapPx = 90.0f;
+ constexpr int kMaxFingers = 10;
+ #ifdef __IPHONEOS__
+ // How long a finger of a pan may go unreported before a new one coming down
+@@ -62,6 +70,11 @@ struct State {
+     float pan_dy = 0.0f;
+     float spread = 0.0f;    // the fingers' distance from their middle, last seen
+     float zoom = 1.0f;      // the pinch waiting for TakeZoom
++    // P1 double-tap lasso: the last tap's time and window point, for the
++    // next finger down to be a second tap of.
++    Uint32 last_tap = 0;
++    float last_tap_x = 0.0f;
++    float last_tap_y = 0.0f;
+     int win_w = 0;          // the window, last time it could be asked
+     int win_h = 0;
+ 
+@@ -209,6 +222,21 @@ void Down(SDL_FingerID id, float x, float y) {
+             g.mode = Mode::Aiming;
+             return;
+         }
++        // P1 double-tap lasso (AoA): a second tap within 300 ms and 90 px
++        // of the last one starts a box-select drag at once, instead of
++        // waiting to see whether it moves. The drag itself is the existing
++        // left-button drag, so the selection box is drawn by the game, not
++        // by Touch. window_h is not known here, so the 90 px is measured
++        // against the last known window height, stored in g.win_h.
++        if (g.last_tap != 0 && now - g.last_tap <= kDoubleTapMs &&
++            std::hypot(x - g.last_tap_x, y - g.last_tap_y) * g.win_h <= kDoubleTapPx) {
++            g.last_tap = 0;
++            g.mode = Mode::Dragging;
++            Pointer::Move(g.start_x, g.start_y, true);
++            Pointer::Press(SDL_BUTTON_LEFT);
++            Pointer::Move(x, y, true);
++            return;
++        }
+         g.mode = Mode::Pending;
+         ++g.serial;
+         SDL_AddTimer(kHoldMs, HoldElapsed, reinterpret_cast<void*>(static_cast<uintptr_t>(g.serial)));
+@@ -238,7 +266,7 @@ void Motion(SDL_FingerID id, float x, float y, int window_h) {
+     finger->last = SDL_GetTicks();
+     switch (g.mode) {
+     case Mode::Pending:
+-        if (id != g.primary || std::hypot(x - g.start_x, y - g.start_y) <= kSlop * window_h) return;
++        if (id != g.primary || std::hypot(x - g.start_x, y - g.start_y) * window_h <= kTapSlopPx) return;
+         // It moved: a drag, pressed where the finger went down.
+         g.mode = Mode::Dragging;
+         Pointer::Move(g.start_x, g.start_y, true);
+@@ -274,8 +302,13 @@ void Up(SDL_FingerID id, float x, float y) {
+     switch (g.mode) {
+     case Mode::Pending:
+         // A tap: clicked where it went down, which a shaking finger may have
+-        // wandered a little from.
+-        if (first) Click(SDL_BUTTON_LEFT, g.start_x, g.start_y);
++        // wandered a little from. Recorded for the double-tap lasso below.
++        if (first) {
++            Click(SDL_BUTTON_LEFT, g.start_x, g.start_y);
++            g.last_tap = SDL_GetTicks();
++            g.last_tap_x = g.start_x;
++            g.last_tap_y = g.start_y;
++        }
+         break;
+     case Mode::Dragging:
+         if (first) {

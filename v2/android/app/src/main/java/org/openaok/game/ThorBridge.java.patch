@@ -1,0 +1,47 @@
+diff --git a/android/app/src/main/java/org/openaok/game/ThorBridge.java b/android/app/src/main/java/org/openaok/game/ThorBridge.java
+index ed7e711..84cc878 100644
+--- a/android/app/src/main/java/org/openaok/game/ThorBridge.java
++++ b/android/app/src/main/java/org/openaok/game/ThorBridge.java
+@@ -44,6 +44,13 @@ final class ThorBridge {
+     static native void setDualScreen(boolean on);
+     // X Fold 6 half-fold: fill the top area with the map, no black bars.
+     static native void setCover(boolean on);
++    // P0-1 / P0-2 (thor-aok-graphics v1): runtime graphics state, implemented
++    // in src/thor/GraphicsState.cpp. The native methods are named *Native so
++    // the safe wrappers below can share the public names; calling the native
++    // method directly before libmain.so loads throws UnsatisfiedLinkError.
++    static native void setFpsCapNative(int cap);
++    static native void setShowFpsNative(boolean on);
++    static native void setShowPerfNative(boolean on);
+     static native void pushCommand(int type, int a, int b);
+     static native int snapshot(int[] out);
+     static native int minimap(int[] out);
+@@ -57,4 +64,28 @@ final class ThorBridge {
+             // engine not loaded
+         }
+     }
++
++    static void setFpsCap(int cap) {
++        try {
++            setFpsCapNative(cap);
++        } catch (UnsatisfiedLinkError ignored) {
++            // engine not loaded yet; graphics.cfg carries the value to main()
++        }
++    }
++
++    static void setShowFps(boolean on) {
++        try {
++            setShowFpsNative(on);
++        } catch (UnsatisfiedLinkError ignored) {
++            // engine not loaded yet; graphics.cfg carries the value to main()
++        }
++    }
++
++    static void setShowPerf(boolean on) {
++        try {
++            setShowPerfNative(on);
++        } catch (UnsatisfiedLinkError ignored) {
++            // engine not loaded yet; graphics.cfg carries the value to main()
++        }
++    }
+ }

@@ -1,0 +1,128 @@
+diff --git a/src/screens/Setup.cpp b/src/screens/Setup.cpp
+index dee5fee..ef40035 100644
+--- a/src/screens/Setup.cpp
++++ b/src/screens/Setup.cpp
+@@ -67,6 +67,12 @@ struct Setup {
+     DropDown time, score;
+     CheckBox team_together, lock_teams, all_techs, record;
+     Button start, cancel, reset, tech_tree;
++    // P1 (v2): seed. A TextField the player taps and types digits into
++    // (the system keyboard on a phone, a physical keyboard on desktop);
++    // empty means random, as before. seed_random fills it with a fresh
++    // random number. BuildGame parses digits only.
++    TextField seed_field;
++    Button seed_random;
+ 
+     // The lobby of a network game.
+     Net::Session* net = nullptr;
+@@ -161,6 +167,34 @@ constexpr const auto& kScripts = Core::kMapScripts;
+ constexpr int kScriptCount = Core::kMapScriptCount;
+ constexpr int kMapNames = 10875;
+ 
++// P1 (v2): Chinese name + one-line description for each of Thor's 15 map
++// scripts, in kScripts order. AoA's 9 styles (大陆 / 群岛 / 湖泊 / 干旱 /
++// 森林 / 河流 / 绿洲 / 黑森林 / 沿海) are a simplified subset of these;
++// the descriptions here are original Chinese written for Thor's scripts,
++// not copied from AoA's GDScript. Drawn with the English script name too,
++// so the row stays readable if the CJK font fallback (Phase 2, Text.cpp)
++// does not render Chinese on a given build -- verify on device.
++struct MapZh { const char* zh; const char* desc; };
++inline constexpr MapZh kMapZh[] = {
++    {"阿拉伯", "干旱沙漠，资源集中在中央，节奏快，适合快攻"},
++    {"群岛", "大片海域，岛屿分散，船运和控海是关键"},
++    {"波罗的海", "陆地和浅滩交错，水陆并重"},
++    {"黑森林", "密林包围，树木多，适合防守和后期发展"},
++    {"沿海", "一侧靠海，渔业和陆战结合"},
++    {"大陆", "大片连通陆地，经典开局"},
++    {"火山口湖", "中央大湖，湖边资源丰富"},
++    {"要塞", "围墙环绕的出生点，开局安全"},
++    {"淘金热", "地图中央金矿成堆，争夺激烈"},
++    {"高地", "山丘起伏，视野和地形成关键"},
++    {"岛屿", "各自独立的岛，早期靠船来往"},
++    {"地中海", "中央大海，四面陆地环绕"},
++    {"迁徙", "开局在岛上，要迁到主大陆"},
++    {"河流", "河流分割地图，渡河点是战场"},
++    {"团队岛屿", "按队伍分岛，团队配合为主"},
++};
++static_assert(sizeof(kMapZh) / sizeof(kMapZh[0]) == kScriptCount,
++              "kMapZh must cover every map script");
++
+ std::vector<std::string> CivNames() {
+     std::vector<std::string> names;
+     names.push_back(Get(10230));            // Random
+@@ -238,6 +272,9 @@ void ResetSetup(Setup& s) {
+     ResetSettings(s);
+     s.start = Button{SDL_Rect{37, 551, 160, 35}, Get(9710), Text::kBlackletter14};
+     s.cancel = Button{SDL_Rect{217, 551, 163, 35}, Get(4002), Text::kBlackletter14};
++    // P1 seed: empty = random (the old behaviour).
++    s.seed_field = TextField{SDL_Rect{150, 458, 120, 23}, std::string{}, 10, false, Text::kGeorgia9B};
++    s.seed_random = Button{SDL_Rect{280, 455, 90, 28}, "Random", Text::kGeorgia9B};
+     s.reset = Button{SDL_Rect{681, 52, 94, 28}, Get(9305), Text::kBlackletter14};
+     s.tech_tree = Button{SDL_Rect{300, 491, 36, 36}, std::string{}, Text::kBlackletter14};
+ }
+@@ -283,7 +320,13 @@ void DrawMap(Core::GameSetup& game, uint32_t seed) {
+ // The game the single-player screen describes.
+ Core::GameSetup BuildGame(const Setup& s) {
+     Core::GameSetup game = Settings(s);
+-    game.seed = static_cast<uint32_t>(std::time(nullptr)) ^ SDL_GetTicks();
++    // P1 seed: digits typed in the seed field win; empty (or 0) keeps the
++    // old random seed, so the same seed twice gives the same map.
++    uint32_t typed = 0;
++    for (const char c : s.seed_field.text) {
++        if (c >= '0' && c <= '9') typed = typed * 10u + static_cast<uint32_t>(c - '0');
++    }
++    game.seed = typed != 0 ? typed : static_cast<uint32_t>(std::time(nullptr)) ^ SDL_GetTicks();
+     uint32_t roll = game.seed * 2654435761u;
+     auto pick = [&](int n) {
+         roll = roll * 1664525u + 1013904223u;
+@@ -762,6 +805,18 @@ void DrawSingle(SDL_Renderer* r, const Pointer& p) {
+     }
+     // The technology tree: the button art's own picture of it.
+     DrawButtonArt(r, theme, 16, s.tech_tree.rect.x, s.tech_tree.rect.y);
++    // P1 seed row (left, y 455-483) and the selected map's Chinese
++    // description (right, y 460-520). The English script name is drawn
++    // first, so the row is useful even where Chinese does not render.
++    DrawText(r, Text::kGeorgia9B, 37, 461, "Seed:", ink, ink, Align::Left, false);
++    DrawTextField(r, theme, s.seed_field);
++    DrawButton(r, theme, s.seed_random, StateOf(s.seed_random, p.x, p.y, p.held));
++    {
++        const int map = std::clamp(s.map.selected, 0, kScriptCount - 1);
++        const std::string desc = std::string(kScripts[map]) + "  " + kMapZh[map].zh + " — " +
++                                 kMapZh[map].desc;
++        DrawWrapped(r, Text::kGeorgia9B, 390, 460, 393, desc, ink, ink);
++    }
+ 
+     // The player number in its own colour: the dat's pure player colour.
+     {
+@@ -782,7 +837,15 @@ void DrawSingle(SDL_Renderer* r, const Pointer& p) {
+ 
+ void SingleEvent(const SDL_Event& e, Request& request) {
+     Setup& s = State();
++    // P1 seed: typing goes to the field when it is focused.
++    if (TypeIntoField(s.seed_field, e)) return;
+     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
++        // Tapping the seed field focuses it (and brings up the system
++        // keyboard on a phone); tapping elsewhere unfocuses it.
++        const bool on_seed = Hit(s.seed_field.rect, e.button.x, e.button.y);
++        s.seed_field.focused = on_seed;
++        if (on_seed) HAL::TextInput::Want(HAL::TextInput::Kind::Fields);
++        else HAL::TextInput::Want(HAL::TextInput::Kind::None);
+         // An open list takes the click first, whether it chooses or closes.
+         for (DropDown* d : SetupDropDowns(s)) {
+             if (d->open) {
+@@ -809,7 +872,14 @@ void SingleEvent(const SDL_Event& e, Request& request) {
+             }
+         }
+     } else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
+-        if (Hit(s.start.rect, e.button.x, e.button.y)) {
++        if (Hit(s.seed_random.rect, e.button.x, e.button.y)) {
++            Click();
++            // A fresh random seed, shown so the player can re-roll it or
++            // write it down and replay the same map later.
++            const uint32_t v = static_cast<uint32_t>(std::time(nullptr)) ^ SDL_GetTicks();
++            s.seed_field.text = std::to_string(10000u + (v % 90000u));
++            s.seed_field.focused = false;
++        } else if (Hit(s.start.rect, e.button.x, e.button.y)) {
+             Click();
+             request.setup = BuildGame(s);
+             request.kind = Request::Kind::StartGame;
